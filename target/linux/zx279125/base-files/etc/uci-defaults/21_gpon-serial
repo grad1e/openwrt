@@ -1,0 +1,8 @@
+# The serial number from the factory records, unless there is one in the settings already.
+. /lib/functions/zx-factory.sh
+[ -f /etc/config/gpon ] || exit 0
+[ -n "$(uci -q get gpon.main.sn)" ] || {
+	sn=$(zx_factory_sn)
+	[ -z "$sn" ] || { uci set gpon.main.sn="$sn"; uci commit gpon; }
+}
+exit 0

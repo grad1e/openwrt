@@ -1,0 +1,19 @@
+# Bridge only: one fixed address for management, no DHCP, no IPv6 on the device.
+uci -q batch <<'X'
+delete network.lan.ipaddr
+delete network.lan.netmask
+delete network.lan.ip6assign
+delete network.globals
+add_list network.lan.ipaddr='192.168.10.1/24'
+commit network
+set system.@system[0].hostname='OP-XONT'
+delete system.ntp
+commit system
+X
+# compile LuCI once, not once per request
+uci -q get uhttpd.main.ucode_prefix | grep -q luci || {
+	uci add_list uhttpd.main.ucode_prefix='/cgi-bin/luci=/usr/share/ucode/luci/uhttpd.uc'
+	uci set uhttpd.main.max_requests=2
+	uci commit uhttpd
+}
+exit 0

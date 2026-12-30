@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	model = "Optilink OP-XONT 71000";
+	compatible = "optilink,op-xont-71000", "zte,zx279125";
+	interrupt-parent = <&gic>;
+
+	aliases {
+		serial0 = &uart0;
+		led-boot = &led_sys;
+		led-failsafe = &led_sys;
+		led-running = &led_sys;
+		led-upgrade = &led_sys;
+	};
+	chosen {
+		bootargs = "console=ttyAMA0,115200n8 earlycon=zxuart,mmio32,0x94405000 zx279125_eth.tx=1 zx279125_eth.dump=0";
+		stdout-path = "serial0:115200n8";
+	};
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x40000000 0x02000000>;
+	};
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+		/* free table, frame buffers and rings, at the addresses of the stock kernel */
+		ethmem: ethernet@418a0000 { reg = <0x418a0000 0x760000>; no-map; };
+	};
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		cpu@0 { compatible = "arm,cortex-a9"; device_type = "cpu"; reg = <0>; };
+	};
+	clk25: clock-25m {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <25000000>;
+	};
+	/* The divider is left as U-Boot set it. This is only an upper bound for the driver. */
+	clkspi: clock-spi {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <50000000>;
+	};
+	keys {
+		compatible = "gpio-keys-polled";
+		poll-interval = <20>;
+
+		reset {
+			label = "reset";
+			linux,code = <KEY_RESTART>;
+			gpios = <&gpio 9 GPIO_ACTIVE_LOW>;
+		};
+	};
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		gic: interrupt-controller@801000 {
+			compatible = "arm,cortex-a9-gic";
+			#address-cells = <0>;
+			#interrupt-cells = <3>;
+			interrupt-controller;
+			reg = <0x00801000 0x1000>, <0x00800100 0x100>;
+		};
+		timer@94401000 {
+			compatible = "zte,zx279125-timer";
+			/* timer 0, timer 1, their two clock gate registers */
+			reg = <0x94401000 0x20>, <0x94402000 0x20>, <0x94400010 0x8>;
+			interrupts = <0 17 1>;	/* SPI 17, rising edge */
+		};
+		uart0: serial@94405000 {
+			compatible = "arm,pl011", "arm,primecell";
+			arm,primecell-periphid = <0x0018c011>;
+			reg = <0x94405000 0x1000>;
+			interrupts = <0 11 4>;	/* SPI 11, level high */
+			clocks = <&clk25>, <&clk25>;
+			clock-names = "uartclk", "apb_pclk";
+		};
+		/* Inputs only: pin 4 is the laser power. */
+		gpio: gpio@94404000 {
+			compatible = "zte,zx279125-gpio";
+			reg = <0x94404000 0x20>;
+			gpio-controller;
+			#gpio-cells = <2>;
+		};
+		/* LINK/ACT is pin 6, but the switch drives that LED itself. Pin 4 is the laser power! */
+		leds@94404000 {
+			compatible = "zte,zx279125-leds";
+			reg = <0x94404000 0x20>, <0x94200000 0x4>;	/* pins, pin functions */
+			#address-cells = <1>;
+			#size-cells = <0>;
+			led@5 { reg = <5>; function = "pon"; active-low; linux,default-trigger = "gpon-reg"; };
+			led_sys: led@7 { reg = <7>; function = LED_FUNCTION_STATUS; };
+			led@8 { reg = <8>; function = "los"; linux,default-trigger = "gpon-los"; };
+		};
+		spifc: spi@94407000 {
+			compatible = "zte,zx279125-spifc";
+			reg = <0x94407000 0x1000>;
+			clocks = <&clkspi>, <&clk25>;
+			clock-names = "wclk", "pclk";
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			flash@0 {
+				compatible = "jedec,spi-nor";
+				reg = <0>;
+				spi-max-frequency = <50000000>;
+
+				partitions {
+					compatible = "fixed-partitions";
+					#address-cells = <1>;
+					#size-cells = <1>;
+					partition@0 { label = "uboot"; reg = <0x0 0x80000>; read-only; };
+					partition@80000 { label = "kernel0"; reg = <0x80000 0x180000>; read-only; };
+					partition@200000 { label = "rootfs0"; reg = <0x200000 0x580000>; read-only; };
+					/* slot 2 is ours; its header tells U-Boot where the system starts */
+					partition@780000 { label = "kernel"; reg = <0x780000 0x200000>; };
+					partition@980000 { label = "rootfs"; reg = <0x980000 0x500000>; };
+					partition@e80000 { label = "others"; reg = <0xe80000 0x10000>; read-only; };
+					partition@e90000 { label = "params"; reg = <0xe90000 0x10000>; read-only; };
+					partition@ea0000 { label = "usercfg"; reg = <0xea0000 0x160000>; read-only; };
+				};
+			};
+		};
+		mdio: mdio@9a101000 {
+			compatible = "zte,zx279128s-mdio";
+			reg = <0x9a101000 0x100>;
+			clocks = <&clk25>, <&clk25>;	/* left on by U-Boot */
+			clock-names = "pclk", "wclk";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			phy1: ethernet-phy@1 { reg = <1>; };
+		};
+		ethernet@92000000 {
+			compatible = "zte,zx279125-eth";
+			reg = <0x92000000 0x400000>;
+			memory-region = <&ethmem>;
+			phy-handle = <&phy1>;
+			phy-mode = "internal";
+		};
+	};
+};
