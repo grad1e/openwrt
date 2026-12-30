@@ -1,0 +1,30 @@
+#!/bin/sh /etc/rc.common
+# Loads the fibre driver with the settings from /etc/config/gpon. The laser stays off unless "auto" is set.
+START=30
+STOP=85
+USE_PROCD=1
+MOD=zx279125_gpon
+PAR=/sys/module/$MOD/parameters
+
+unload() { [ ! -d /sys/module/$MOD ] || rmmod $MOD; }
+
+start_service() {
+	local sn password loid loid_password vlan equipment hwver swver auto v
+	config_load gpon
+	for v in sn password loid loid_password vlan equipment hwver swver auto; do config_get $v main $v; done
+	unload
+	[ -n "$sn" ] || { logger -t gpon "no serial number set, fibre driver not loaded"; return 0; }
+	set -- sn="$sn"
+	for v in loid loid_password equipment hwver swver; do
+		eval "[ -z \"\$$v\" ]" || eval "set -- \"\$@\" \"$v=\\\"\$$v\\\"\""
+	done
+	insmod zx279125-gpon "$@" || { logger -t gpon "the fibre driver did not accept the settings"; return 1; }
+	[ -z "$password" ] || printf %s "$password" > $PAR/password || logger -t gpon "PON password not accepted"
+	echo "${vlan:-0}" > $PAR/vlan
+	echo 1 > $PAR/bridge
+	[ "$auto" != 1 ] || echo auto > $PAR/laser || logger -t gpon "automatic start not accepted"
+}
+
+stop_service() { unload; }
+reload_service() { start; }
+service_triggers() { procd_add_reload_trigger gpon; }

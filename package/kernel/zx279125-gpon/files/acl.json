@@ -1,0 +1,7 @@
+{
+	"luci-app-gpon": {
+		"description": "GPON serial number and fibre settings and status",
+		"read": { "uci": [ "gpon" ], "file": { "/proc/gpon": [ "read" ] }, "ubus": { "gpon": [ "status", "history" ] } },
+		"write": { "uci": [ "gpon" ] }
+	}
+}

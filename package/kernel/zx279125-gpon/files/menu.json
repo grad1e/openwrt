@@ -1,0 +1,14 @@
+{
+	"admin/network/gpon": {
+		"title": "GPON",
+		"order": 20,
+		"action": { "type": "view", "path": "network/gpon" },
+		"depends": { "acl": [ "luci-app-gpon" ] }
+	},
+	"admin/status/gpon": {
+		"title": "GPON",
+		"order": 2,
+		"action": { "type": "view", "path": "gpon/status" },
+		"depends": { "acl": [ "luci-app-gpon" ] }
+	}
+}
